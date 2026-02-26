@@ -326,6 +326,24 @@ int process_command(struct command_t *command) {
   pid_t pid = fork();
   if (pid == 0) // child
   {
+        char *pathenv = getenv("PATH");
+        if (pathenv != NULL) {
+            char *pathCopy = strdup(pathenv);
+            char *dir = strtok(pathCopy, ":");
+
+            while (dir != NULL) {
+                char complete_path[1024];
+                snprintf(complete_path, sizeof(complete_path), "%s/%s", dir, command->name);
+
+                if (access(complete_path, X_OK) == 0) {
+                    execv(complete_path, command->args);
+                }
+
+                dir = strtok(NULL, ":");
+            }
+            free(pathCopy); 
+        }
+    
     /// This shows how to do exec with environ (but is not available on MacOs)
     // extern char** environ; // environment variables
     // execvpe(command->name, command->args, environ); // exec+args+path+environ
@@ -336,7 +354,6 @@ int process_command(struct command_t *command) {
 
     // TODO: do your own exec with path resolving using execv()
     // do so by replacing the execvp call below
-    execvp(command->name, command->args); // exec+args+path
     printf("-%s: %s: command not found\n", sysname, command->name);
     exit(127);
   } else {

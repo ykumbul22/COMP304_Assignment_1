@@ -1,0 +1,6 @@
+README.md
+shell-ish
+shellish-skeleton
+shellish-skeleton.c
+testing2.txt
+testing.txt

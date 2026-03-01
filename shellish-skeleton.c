@@ -6,6 +6,7 @@
 #include <sys/wait.h>
 #include <termios.h> // termios, TCSANOW, ECHO, ICANON
 #include <unistd.h>
+#include <fcntl.h>
 const char *sysname = "shellish";
 
 enum return_codes {
@@ -322,10 +323,67 @@ int process_command(struct command_t *command) {
       return SUCCESS;
     }
   }
+  if (command->next != NULL) {
+    int pipeint[2];
+    if (pipe(pipeint) < 0) {
+      return SUCCESS;
+    }
+  pid_t leftPid = fork();
+    if (leftPid == 0) {
+      dup2(pipeint[1], STDOUT_FILENO);
+      close(pipeint[0]);
+      close(pipeint[1]);
+      command->next = NULL;
+      process_command(command);
+      exit(0);
+    }
+    pid_t rightPid = fork();
+    if (rightPid == 0) {
+      dup2(pipeint[0], STDIN_FILENO);
+      close(pipeint[0]);
+      close(pipeint[1]);
+      process_command(command->next);
+      exit(0);
+    }
 
+    close(pipeint[0]);
+    close(pipeint[1]);
+
+    if (!command->background) {
+      waitpid(leftPid, NULL, 0);
+      waitpid(rightPid, NULL, 0);
+    }
+    return SUCCESS;
+  }
   pid_t pid = fork();
   if (pid == 0) // child
   {
+    if (command->redirects[0]) {
+      int in = open(command->redirects[0], O_RDONLY); 
+      if (in < 0){
+        exit(1);
+      }
+      dup2(in, STDIN_FILENO); 
+      close(in);
+    }
+    if (command->redirects[1]) {
+      int out = open(command->redirects[1], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+      if (out < 0){
+
+        exit(1);
+      }
+      dup2(out, STDOUT_FILENO); 
+      close(out);
+    }
+    if (command->redirects[2]) {
+      int add = open(command->redirects[2], O_WRONLY | O_CREAT | O_APPEND, 0644);
+      if (add < 0){
+        exit(1);
+      }
+      dup2(add, STDOUT_FILENO); 
+      close(add);
+    }
         char *pathenv = getenv("PATH");
         if (pathenv != NULL) {
             char *pathCopy = strdup(pathenv);
